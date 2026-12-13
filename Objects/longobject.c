@@ -2269,7 +2269,7 @@ long_to_decimal_string_internal(PyObject *aa,
                 rem /= 100;                                           \
             }                                                         \
             if (_PyLong_DECIMAL_SHIFT % 2) {                          \
-                *--p = '0' + rem;                                     \
+                *--p = (char)('0' + rem);                             \
             }                                                         \
         }                                                             \
         /* pout[size-1]: always produce at least one decimal digit */ \
