@@ -8919,3 +8919,115 @@ PyTypeObject PyFrozenDict_Type = {
     .tp_vectorcall = frozendict_vectorcall,
     .tp_version_tag = _Py_TYPE_VERSION_FROZENDICT,
 };
+
+
+/* --- PyDictBuilder API -------------------------------------------------- */
+
+#ifndef NDEBUG
+static int
+dictbuilder_check_consistency(PyDictBuilder *builder)
+{
+    assert(builder != NULL);
+    assert(PyAnyDict_CheckExact(_PyObject_CAST(builder)));
+    PyDictObject *dict = (PyDictObject*)builder;
+    assert(dict->ma_used >= 0);
+    // Don't test _PyObject_IsUniquelyReferenced() since a dict builder can
+    // be shared between multiple threads with external locking.
+    assert(Py_REFCNT(dict) == 1);
+    assert(!_PyObject_GC_IS_TRACKED(list));
+    if (PyFrozenDict_CheckExact(dict)) {
+        assert(_PyFrozenDictObject_CAST(dict)->ma_hash == -1);
+    }
+    return 1;
+}
+#endif
+
+
+static PyDictBuilder*
+dictbuilder_create(Py_ssize_t size, int frozen)
+{
+    if (size < 0) {
+        PyErr_SetString(PyExc_ValueError, "size must not be negative");
+        return NULL;
+    }
+
+    PyObject *dict;
+    if (frozen) {
+        dict = new_frozendict_untracked(Py_EMPTY_KEYS, NULL, 0, 0);
+    }
+    else {
+        dict = new_dict_untracked(Py_EMPTY_KEYS, NULL, 0, 0);
+    }
+    if (dict == NULL) {
+        return NULL;
+    }
+    assert(!PyObject_GC_IsTracked(dict));
+
+    if (size > USABLE_FRACTION(PyDict_MINSIZE)) {
+        PyDictObject *mp = _PyAnyDict_CAST(dict);
+        assert(DK_IS_UNICODE(mp->ma_keys));
+        if (dictresize(mp, estimate_log2_keysize(size), 1) < 0) {
+            Py_DECREF(dict);
+            return NULL;
+        }
+    }
+
+    PyDictBuilder *builder = (PyDictBuilder *)dict;
+    assert(dictbuilder_check_consistency(builder));
+    return builder;
+}
+
+
+PyDictBuilder*
+PyDictBuilder_Create(Py_ssize_t size)
+{
+    return dictbuilder_create(size, 0);
+}
+
+
+PyDictBuilder*
+PyDictBuilder_CreateFrozen(Py_ssize_t size)
+{
+    return dictbuilder_create(size, 1);
+}
+
+
+void
+PyDictBuilder_Discard(PyDictBuilder *builder)
+{
+    if (builder == NULL) {
+        return;
+    }
+
+    assert(dictbuilder_check_consistency(builder));
+    PyObject *dict = _PyObject_CAST(builder);
+    Py_DECREF(dict);
+}
+
+
+PyObject*
+PyDictBuilder_Finish(PyDictBuilder *builder)
+{
+    assert(dictbuilder_check_consistency(builder));
+    PyObject *dict = _PyObject_CAST(builder);
+
+    // Now that the dict/frozendict is fully initialized, it's safe to track
+    // it in the GC
+    _PyObject_GC_TRACK(dict);
+
+    return _PyObject_CAST(dict);
+}
+
+
+int
+PyDictBuilder_SetItem(PyDictBuilder *builder, PyObject *key, PyObject *value)
+{
+    assert(key != NULL);
+    assert(value != NULL);
+
+    assert(dictbuilder_check_consistency(builder));
+    PyDictObject *dict = _PyAnyDict_CAST(builder);
+
+    // No locking needed: there is a single reference to dict/frozendict
+    return setitem_take2_lock_held(dict, Py_NewRef(key), Py_NewRef(value));
+}
