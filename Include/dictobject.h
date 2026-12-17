@@ -128,6 +128,31 @@ PyAPI_FUNC(PyObject*) PyDict_AsFrozenDictAndClear(PyObject *dict);
 #endif  // Py_LIMITED_API
 
 
+#if !defined(Py_LIMITED_API) || Py_LIMITED_API+0 >= _Py_PACK_VERSION(3, 16)
+typedef struct PyDictBuilder PyDictBuilder;
+
+#define PyDictBuilder_UNICODE_KEYS (1 << 0)
+#define PyDictBuilder_KEEP_EXISTING (1 << 1)
+
+PyAPI_FUNC(PyDictBuilder*) PyDictBuilder_Create(void);
+PyAPI_FUNC(PyDictBuilder*) PyDictBuilder_CreateFrozen(void);
+PyAPI_FUNC(PyObject*) PyDictBuilder_Finish(PyDictBuilder *builder);
+PyAPI_FUNC(void) PyDictBuilder_Discard(PyDictBuilder *builder);
+PyAPI_FUNC(int) PyDictBuilder_Preallocate(
+    PyDictBuilder *builder,
+    Py_ssize_t size,
+    uint32_t dict_flags);
+PyAPI_FUNC(int) PyDictBuilder_SetItem(
+    PyDictBuilder *builder,
+    PyObject *key,
+    PyObject *value);
+PyAPI_FUNC(int) PyDictBuilder_Update(
+    PyDictBuilder *builder,
+    PyObject *mapping,
+    uint32_t dict_flags);
+#endif
+
+
 #ifndef Py_LIMITED_API
 #  define Py_CPYTHON_DICTOBJECT_H
 #  include "cpython/dictobject.h"
